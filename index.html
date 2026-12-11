@@ -1484,7 +1484,7 @@
     }
 
     function getBankAccounts() {
-      return appState.assets.filter(a => a.category === 'Bank Account');
+      return appState.assets.filter(a => a.category === 'Bank Account' || /\b(bank|savings)\b/i.test(a.category || ''));
     }
 
     function getPrimaryBankAccount() {
@@ -1493,11 +1493,29 @@
     }
 
     function adjustBankBalance(bankId, delta) {
-      if (!bankId || !delta) return;
+      if (!bankId || !delta) return null;
       const bank = appState.assets.find(a => a.id === bankId);
       if (bank) {
-        bank.current = Number(((Number(bank.current) || 0) + Number(delta)).toFixed(2));
+        const before = Number(bank.current ?? bank.balance) || 0;
+        const after = Number((before + Number(delta)).toFixed(2));
+        bank.current = after;
+        bank.balance = after;
+        return { bank, before, after };
       }
+      return null;
+    }
+
+    function setBankBalance(bankId, newBalance) {
+      if (!bankId || isNaN(Number(newBalance))) return null;
+      const bank = appState.assets.find(a => a.id === bankId);
+      if (bank) {
+        const before = Number(bank.current ?? bank.balance) || 0;
+        const after = Number(Number(newBalance).toFixed(2));
+        bank.current = after;
+        bank.balance = after;
+        return { bank, before, after };
+      }
+      return null;
     }
 
     function populateBankSelect(selectId, selectedId = '') {
@@ -1711,40 +1729,83 @@
       if (!text) return null;
       const lower = text.toLowerCase();
 
-      // 1. Extract Amount
-      const amtMatch = text.match(/(?:rs\.?|inr|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+      // 1. Extract Available Balance (Avl Bal) if present
+      let avlBal = null;
+      const avlMatch = text.match(/(?:avl\.?\s*bal(?:ance)?|avail\.?\s*bal(?:ance)?|avbl\.?\s*bal(?:ance)?|available\s*balance|bal(?:ance)?\s*(?:is)?)\s*[:\-]?\s*(?:rs\.?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+      if (avlMatch) {
+        const parsedBal = parseFloat(avlMatch[1].replace(/,/g, ''));
+        if (!isNaN(parsedBal)) avlBal = parsedBal;
+      }
+
+      // 2. Extract Transaction Amount (strip Avl Bal segment first so we never confuse them)
+      const textWithoutAvl = avlMatch ? text.replace(avlMatch[0], '') : text;
+      const amtMatch = textWithoutAvl.match(/(?:rs\.?|inr|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
       const amount = amtMatch ? parseFloat(amtMatch[1].replace(/,/g, '')) : 0;
       if (!amount || isNaN(amount)) return null;
 
-      // 2. Detect Type (Credit vs Debit)
-      const isCredit = /\b(credited|received|deposited|salary|refund|cr\b)/i.test(lower) && !/\b(debited|spent|paid|sent|deducted|withdrawn|dr\b)/i.test(lower);
+      // 3. Detect Type (Credit vs Debit)
+      const hasDebit = /\b(debited|dr\.?|spent|paid|sent|deducted|withdrawn|purchase|upi\s+to)\b/i.test(lower);
+      const hasCredit = /\b(credited|cr\.?|received|deposited|salary|refund)\b/i.test(lower);
+      const isCredit = hasCredit && !hasDebit;
       const isSalary = isCredit && /salary|payroll|neft.*salary/i.test(lower);
       let type = isSalary ? 'Salary' : isCredit ? 'Other Income' : 'Spend';
 
-      // 3. Match Bank Account by Last 4 Digits
-      const banks = getBankAccounts();
-      const primary = getPrimaryBankAccount();
-      let matchedBankId = primary ? primary.id : '';
-      const last4Match = text.match(/(?:xx|x+|\*|ending|a\/c\s*no\.?\s*x*)\s*([0-9]{4})\b/i);
-      if (last4Match) {
-        const found = banks.find(b => b.last4 === last4Match[1]);
-        if (found) matchedBankId = found.id;
+      // 4. Extract Account Digits (3 to 6 digits) & Bank Name
+      let detectedLast4 = '';
+      const digitsMatch = text.match(/(?:a\/c\s*(?:no\.?)?\s*|account\s*|ending\s*(?:with\s*)?|xx+|x+|\*+)\s*([0-9]{3,6})\b/i);
+      if (digitsMatch) {
+        detectedLast4 = digitsMatch[1].slice(-4);
       }
 
-      // 4. Extract Merchant / Counterparty
+      const knownBanks = ['HDFC', 'ICICI', 'SBI', 'Kotak', 'Axis', 'Canara', 'Yes Bank', 'IDFC', 'IndusInd', 'HSBC', 'Citi', 'BoB', 'Bank of Baroda', 'PNB'];
+      let detectedBankName = '';
+      for (const bk of knownBanks) {
+        if (lower.includes(bk.toLowerCase())) {
+          detectedBankName = bk + ' Bank';
+          break;
+        }
+      }
+
+      // 5. Match Target Bank Account (Priority: Digits -> Bank Name -> Primary/First -> Auto-Create)
+      const banks = getBankAccounts();
+      const primary = getPrimaryBankAccount();
+      let matchedBankId = '';
+
+      if (banks.length > 0) {
+        if (detectedLast4) {
+          const byDigits = banks.find(b => {
+            const b4 = String(b.last4 || '').replace(/\D/g, '');
+            if (!b4) return false;
+            return b4 === detectedLast4 || b4.endsWith(detectedLast4) || detectedLast4.endsWith(b4);
+          });
+          if (byDigits) matchedBankId = byDigits.id;
+        }
+        if (!matchedBankId && detectedBankName) {
+          const shortName = detectedBankName.replace(/\s*Bank$/i, '').toLowerCase();
+          const byName = banks.find(b => (b.name || '').toLowerCase().includes(shortName));
+          if (byName) matchedBankId = byName.id;
+        }
+        if (!matchedBankId && primary) {
+          matchedBankId = primary.id;
+        }
+      } else {
+        matchedBankId = '__AUTO_CREATE__';
+      }
+
+      // 6. Extract Merchant / Counterparty
       let merchant = '';
-      const vpaMatch = text.match(/(?:to\s+vpa|vpa|to|at|from|by)\s+([a-zA-Z0-9._@&\-\s]{3,36}?)(?=\s+(?:on|via|ref|upi|avl|bal|\(|$|\.))/i);
+      const vpaMatch = textWithoutAvl.match(/(?:to\s+vpa|vpa|to|at|from|by)\s+([a-zA-Z0-9._@&\-\s]{3,36}?)(?=\s+(?:on|via|ref|upi|avl|bal|\(|$|\.))/i);
       if (vpaMatch) merchant = vpaMatch[1].trim();
       if (!merchant) merchant = isCredit ? 'Bank Credit Alert' : 'UPI / Bank Debit';
 
-      // 5. Gullak Gold Detection
+      // 7. Gullak Gold Detection
       const dailyAmt = Number(appState.gullak?.dailyAmount) || 700;
       const isGullak = !isCredit && (
         /gullak|digital\s*gold|safegold/i.test(lower) ||
         (Math.abs(amount - dailyAmt) < 0.01 && /gold|autopay|sip/i.test(lower))
       );
 
-      // 6. Auto-Categorize
+      // 8. Auto-Categorize
       let category = 'Other';
       if (isGullak) category = 'Gullak Gold';
       else if (isSalary) category = 'Salary';
@@ -1764,45 +1825,52 @@
         category,
         date: getTodayStr(),
         bankId: matchedBankId,
+        detectedBankName: detectedBankName || 'Primary Bank',
+        detectedLast4,
+        avlBal,
+        balanceMode: 'delta',
         updateBank: true,
         creditGullak: isGullak
       };
     }
 
     function parseSMSInput() {
-      const raw = document.getElementById('sms-raw-input').value.trim();
-      if (!raw) return showToast('Paste at least one SMS message first.', 'error');
-      const blocks = raw.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
-      const results = [];
-      blocks.forEach(b => {
-        const p = parseSingleSMS(b);
-        if (p) results.push(p);
-      });
-      if (results.length === 0) {
-        return showToast('Could not detect an INR amount (e.g., Rs. 500 or INR 1,200).', 'error');
-      }
-      parsedSMSDrafts = results;
-      renderParsedSMSList();
-    }
+      list.innerHTML = parsedSMSDrafts.map((d, idx) => {
+        const isCredit = d.type === 'Salary' || d.type === 'Other Income';
+        const delta = isCredit ? (Number(d.amount) || 0) : -(Number(d.amount) || 0);
+        const targetBank = banks.find(b => b.id === d.bankId);
+        let impactHTML = '';
 
-    function renderParsedSMSList() {
-      const container = document.getElementById('sms-parsed-container');
-      const list = document.getElementById('sms-parsed-list');
-      const countEl = document.getElementById('sms-parsed-count');
-      if (parsedSMSDrafts.length === 0) {
-        container.classList.add('hidden');
-        return;
-      }
-      container.classList.remove('hidden');
-      countEl.textContent = `Parsed ${parsedSMSDrafts.length} Message${parsedSMSDrafts.length > 1 ? 's' : ''} (Review & Edit)`;
-      const banks = getBankAccounts();
+        if (d.updateBank && d.bankId) {
+          if (d.bankId === '__AUTO_CREATE__') {
+            const startBal = (d.avlBal !== null && d.balanceMode === 'sync_avl') ? d.avlBal : delta;
+            impactHTML = `
+              <div class="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-[11px] text-cyan-200 flex items-center justify-between gap-2">
+                <span><i class="fa-solid fa-building-columns mr-1 text-cyan-400"></i>New: <strong>${escapeHTML(d.detectedBankName)}</strong>${d.detectedLast4 ? ` (XX${d.detectedLast4})` : ''}</span>
+                <strong class="text-emerald-300">Bal: ${formatINR(startBal)}</strong>
+              </div>
+            `;
+          } else if (targetBank) {
+            const before = Number(targetBank.current ?? targetBank.balance) || 0;
+            const after = (d.avlBal !== null && d.balanceMode === 'sync_avl') ? d.avlBal : Number((before + delta).toFixed(2));
+            const diff = after - before;
+            impactHTML = `
+              <div class="p-2 rounded-xl bg-slate-900 border ${diff >= 0 ? 'border-emerald-500/35' : 'border-rose-500/35'} text-[11px] flex items-center justify-between gap-1.5 flex-wrap">
+                <span class="text-slate-300 font-semibold truncate">${escapeHTML(targetBank.name)}${targetBank.last4 ? ` (XX${targetBank.last4})` : ''}:</span>
+                <span class="font-extrabold ${diff >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
+                  ${formatINR(before)} → ${formatINR(after)} (${diff >= 0 ? '+' : ''}${formatINR(diff)})
+                </span>
+              </div>
+            `;
+          }
+        }
 
-      list.innerHTML = parsedSMSDrafts.map((d, idx) => `
+        return `
         <div class="p-3 rounded-2xl bg-slate-950 border ${d.creditGullak ? 'border-amber-500/50' : 'border-slate-800'} space-y-2.5 text-xs">
           <div class="flex items-center justify-between">
             <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${
               d.creditGullak ? 'bg-amber-500/20 text-amber-300' :
-              (d.type === 'Salary' || d.type === 'Other Income') ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+              isCredit ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
             }">
               ${d.creditGullak ? 'GULLAK GOLD TOP-UP' : d.type.toUpperCase()}
             </span>
@@ -1814,7 +1882,7 @@
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="text-[10px] text-slate-400 block mb-0.5">Type</label>
-              <select onchange="parsedSMSDrafts[${idx}].type=this.value" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white">
+              <select onchange="parsedSMSDrafts[${idx}].type=this.value; renderParsedSMSList();" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white">
                 <option value="Spend" ${d.type === 'Spend' ? 'selected' : ''}>Spend (-)</option>
                 <option value="Salary" ${d.type === 'Salary' ? 'selected' : ''}>Salary (+)</option>
                 <option value="Other Income" ${d.type === 'Other Income' ? 'selected' : ''}>Income (+)</option>
@@ -1823,7 +1891,7 @@
             </div>
             <div>
               <label class="text-[10px] text-slate-400 block mb-0.5">Amount (₹)</label>
-              <input type="number" step="0.01" value="${d.amount}" oninput="parsedSMSDrafts[${idx}].amount=parseFloat(this.value)||0" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-extrabold text-white" />
+              <input type="number" step="0.01" value="${d.amount}" oninput="parsedSMSDrafts[${idx}].amount=parseFloat(this.value)||0; renderParsedSMSList();" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-extrabold text-white" />
             </div>
           </div>
 
@@ -1843,16 +1911,30 @@
           </div>
 
           <div>
-            <label class="text-[10px] text-slate-400 block mb-0.5">Matched Bank Account</label>
-            <select onchange="parsedSMSDrafts[${idx}].bankId=this.value" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
-              <option value="">None</option>
-              ${banks.map(b => `<option value="${b.id}" ${b.id === d.bankId ? 'selected' : ''}>${escapeHTML(b.name)} (XX${b.last4 || '----'})</option>`).join('')}
+            <label class="text-[10px] text-slate-400 block mb-0.5">Target Bank Account</label>
+            <select onchange="parsedSMSDrafts[${idx}].bankId=this.value; parsedSMSDrafts[${idx}].updateBank=Boolean(this.value); renderParsedSMSList();" class="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-semibold text-white">
+              ${banks.map(b => `<option value="${b.id}" ${b.id === d.bankId ? 'selected' : ''}>${escapeHTML(b.name)}${b.last4 ? ` (XX${b.last4})` : ''} — ${formatCompactINR(b.current)}</option>`).join('')}
+              <option value="__AUTO_CREATE__" ${d.bankId === '__AUTO_CREATE__' ? 'selected' : ''}>+ Auto-create Bank (${escapeHTML(d.detectedBankName)}${d.detectedLast4 ? ` XX${d.detectedLast4}` : ''})</option>
+              <option value="" ${!d.bankId ? 'selected' : ''}>None / Cash only (Skip Bank Update)</option>
             </select>
           </div>
 
+          ${d.avlBal !== null && d.updateBank && d.bankId ? `
+            <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
+              <button type="button" onclick="parsedSMSDrafts[${idx}].balanceMode='delta'; renderParsedSMSList();" class="py-1.5 rounded-lg text-[10px] font-bold transition ${d.balanceMode !== 'sync_avl' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400'}">
+                Delta (${delta >= 0 ? '+' : ''}${formatCompactINR(delta)})
+              </button>
+              <button type="button" onclick="parsedSMSDrafts[${idx}].balanceMode='sync_avl'; renderParsedSMSList();" class="py-1.5 rounded-lg text-[10px] font-bold transition ${d.balanceMode === 'sync_avl' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'}">
+                Sync Avl Bal (${formatINR(d.avlBal)})
+              </button>
+            </div>
+          ` : ''}
+
+          ${impactHTML}
+
           <div class="flex flex-wrap gap-3 pt-1">
             <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
-              <input type="checkbox" ${d.updateBank ? 'checked' : ''} onchange="parsedSMSDrafts[${idx}].updateBank=this.checked" class="w-3.5 h-3.5 accent-emerald-500" />
+              <input type="checkbox" ${d.updateBank ? 'checked' : ''} onchange="parsedSMSDrafts[${idx}].updateBank=this.checked; renderParsedSMSList();" class="w-3.5 h-3.5 accent-emerald-500" />
               Update Bank Balance
             </label>
             <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-amber-300 font-semibold">
@@ -1861,7 +1943,8 @@
             </label>
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
     }
 
     function clearParsedSMS() {
@@ -1871,11 +1954,50 @@
     }
 
     function applyParsedDraft(d, sourceLabel = 'SMS') {
-      if (d.creditGullak) {
-        addGullakPurchase(d.amount, d.date, d.bankId, d.updateBank, sourceLabel);
-        return;
+      let targetBankId = d.bankId;
+      let bankChange = null;
+
+      // Auto-create Bank Account if selected
+      if (d.updateBank && targetBankId === '__AUTO_CREATE__') {
+        const newBank = {
+          id: 'ast_bank_' + Date.now() + '_' + Math.random().toString(36).slice(2, 4),
+          name: d.detectedBankName || 'Primary Bank',
+          category: 'Bank Account',
+          last4: d.detectedLast4 || '',
+          isPrimary: getBankAccounts().length === 0,
+          rate: 3.5,
+          invested: 0,
+          current: 0,
+          balance: 0,
+          notes: 'Auto-created via Bank SMS Parser'
+        };
+        appState.assets.unshift(newBank);
+        targetBankId = newBank.id;
       }
+
       const isCredit = d.type === 'Salary' || d.type === 'Other Income';
+
+      if (d.creditGullak) {
+        // Let Gullak log the purchase & cashflow; handle Sync Avl Bal if chosen
+        if (d.updateBank && targetBankId && d.avlBal !== null && d.balanceMode === 'sync_avl') {
+          addGullakPurchase(d.amount, d.date, targetBankId, false, sourceLabel);
+          bankChange = setBankBalance(targetBankId, d.avlBal);
+          appState.transactions.unshift({
+            id: 'tx_gul_' + Date.now() + '_' + Math.random().toString(36).slice(2, 4),
+            type: 'Spend', category: 'Gullak Gold', amount: d.amount, date: d.date,
+            note: `Gullak 24K Gold (${sourceLabel})`, bankId: targetBankId
+          });
+        } else {
+          const bankBefore = targetBankId ? (Number(appState.assets.find(a => a.id === targetBankId)?.current) || 0) : 0;
+          addGullakPurchase(d.amount, d.date, targetBankId, Boolean(d.updateBank && targetBankId), sourceLabel);
+          if (d.updateBank && targetBankId) {
+            const b = appState.assets.find(a => a.id === targetBankId);
+            if (b) bankChange = { bank: b, before: bankBefore, after: b.current };
+          }
+        }
+        return bankChange;
+      }
+
       appState.transactions.unshift({
         id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
         type: d.type,
@@ -1883,10 +2005,38 @@
         amount: d.amount,
         date: d.date,
         note: d.note,
-        bankId: d.bankId
+        bankId: d.updateBank ? targetBankId : ''
       });
-      if (d.updateBank && d.bankId) {
-        adjustBankBalance(d.bankId, isCredit ? d.amount : -d.amount);
+
+      if (d.updateBank && targetBankId) {
+        if (d.avlBal !== null && d.balanceMode === 'sync_avl') {
+          bankChange = setBankBalance(targetBankId, d.avlBal);
+        } else {
+          bankChange = adjustBankBalance(targetBankId, isCredit ? d.amount : -d.amount);
+        }
+      }
+      return bankChange;
+    }
+
+    function applyAllParsedSMS() {
+      if (parsedSMSDrafts.length === 0) return;
+      const count = parsedSMSDrafts.length;
+      let lastBankChange = null;
+      parsedSMSDrafts.forEach(d => {
+        const res = applyParsedDraft(d, 'Bank SMS');
+        if (res) lastBankChange = res;
+      });
+      appState.isDemo = false;
+      parsedSMSDrafts = [];
+      document.getElementById('sms-raw-input').value = '';
+      renderParsedSMSList();
+      saveState();
+      closeModal('modal-sms');
+      renderCurrentTab();
+      if (lastBankChange) {
+        showToast(`${lastBankChange.bank.name} updated: ${formatINR(lastBankChange.before)} → ${formatINR(lastBankChange.after)}`);
+      } else {
+        showToast(`Applied ${count} SMS transaction${count > 1 ? 's' : ''}!`);
       }
     }
 
