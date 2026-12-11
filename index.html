@@ -777,6 +777,19 @@
       </div>
 
       <div class="space-y-4">
+        <!-- 1-Tap Data Recovery Scanner Entry -->
+        <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-xs font-extrabold text-amber-300 flex items-center gap-1.5">
+              <i class="fa-solid fa-magnifying-glass-chart"></i> Data Recovery Scanner
+            </h3>
+            <p class="text-[10px] text-slate-300 mt-0.5">Scan &amp; migrate older DhanTrack data saved on this device</p>
+          </div>
+          <button onclick="closeModal('modal-settings'); openRecoveryModal();" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] shrink-0 transition active:scale-95">
+            Scan Now
+          </button>
+        </div>
+
         <!-- Automation Controls -->
         <div class="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
           <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
@@ -881,7 +894,7 @@
 
       <button onclick="downloadStandaloneHTML()" class="w-full mb-4 py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition active:scale-95">
         <i class="fa-solid fa-file-arrow-down text-sm"></i>
-        <span>Download Standalone HTML File (DhanTrack.html)</span>
+        <span>Download Standalone HTML File (index.html)</span>
       </button>
 
       <div class="space-y-3 text-xs">
@@ -915,10 +928,50 @@
   </div>
 
   <!-- ========================================================= -->
+  <!-- MODAL 11: 1-TAP DATA RECOVERY SCANNER & MIGRATION ENGINE  -->
+  <!-- ========================================================= -->
+  <div id="modal-recovery" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-slate-900 border border-amber-500/40 w-full max-w-[460px] rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-extrabold text-white flex items-center gap-2">
+            <i class="fa-solid fa-life-ring text-amber-400"></i> Data Recovery Scanner
+          </h2>
+          <p class="text-[11px] text-slate-400 mt-0.5">Safely recover &amp; migrate older DhanTrack data</p>
+        </div>
+        <button onclick="closeModal('modal-recovery')" class="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-3 rounded-2xl bg-slate-950 border border-slate-800 text-[11px] text-slate-300 leading-relaxed">
+        <i class="fa-solid fa-shield-halved text-emerald-400 mr-1"></i>
+        <strong>100% Safe &amp; Non-Destructive:</strong> Restoring or merging copies your older data into the permanent <code class="text-cyan-300">dhantrack_master_v1</code> store while leaving original keys untouched as a backup.
+      </div>
+
+      <!-- Discovered Legacy Finance Keys -->
+      <div id="recovery-keys-list" class="space-y-3"></div>
+
+      <!-- Collapsible Inspect All Storage Keys -->
+      <div class="pt-2 border-t border-slate-800">
+        <button type="button" onclick="toggleAllStorageKeys()" class="w-full flex items-center justify-between text-xs font-bold text-slate-300">
+          <span><i class="fa-solid fa-database text-slate-400 mr-1.5"></i> Inspect All Storage Keys on This Domain</span>
+          <i id="all-keys-chevron" class="fa-solid fa-chevron-down text-slate-500"></i>
+        </button>
+        <div id="all-keys-inspector" class="hidden mt-2.5 space-y-1.5"></div>
+      </div>
+
+      <button onclick="closeModal('modal-recovery')" class="w-full py-3 rounded-2xl bg-slate-800 text-white font-bold text-xs">
+        Close Scanner
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
   <!-- APPLICATION JAVASCRIPT ENGINE                             -->
   <!-- ========================================================= -->
   <script>
-    const STORAGE_KEY = 'dhantrack_v6_state';
+    const STORAGE_KEY = 'dhantrack_master_v1';
     const BASE_YEAR = 2026;
 
     function getTodayStr() {
@@ -937,6 +990,7 @@
       const d15 = getDaysAgoStr(15);
 
       return {
+        schemaVersion: 6,
         isDemo: true,
         transactions: [
           { id: 'tx_1', type: 'Salary', category: 'Salary', amount: 155000, date: d15, note: 'Monthly Net Salary Credit', bankId: 'ast_bank_1' },
@@ -1055,6 +1109,342 @@
     let isSyncingAll = false;
     let mfSearchTimer = null;
     let parsedSMSDrafts = [];
+    let discoveredOldKeys = [];
+    let recoveryDismissed = false;
+    let expandedRecoveryPreviews = {};
+
+    // =========================================================
+    // 1-TAP DATA RECOVERY SCANNER & SAFE MIGRATION ENGINE
+    // =========================================================
+    function scanLegacyStorageKeys() {
+      discoveredOldKeys = [];
+      const financeKeys = [
+        'transactions', 'cashflow', 'expenses', 'spends', 'income',
+        'loans', 'homeLoans', 'assets', 'savings', 'banks', 'bankAccounts',
+        'stocks', 'shares', 'equities', 'mutualFunds', 'mfs', 'funds',
+        'gold', 'goldHoldings', 'gullak', 'settings'
+      ];
+      try {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const key = window.localStorage.key(i);
+          if (!key || key === STORAGE_KEY) continue;
+          const raw = window.localStorage.getItem(key);
+          if (!raw || raw.length < 2) continue;
+          let parsed = null;
+          try { parsed = JSON.parse(raw); } catch (_) { continue; }
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+
+          const objKeys = Object.keys(parsed);
+          const matched = financeKeys.some(fk => objKeys.includes(fk));
+          if (!matched) continue;
+
+          const norm = normalizeLegacyState(parsed);
+          const counts = {
+            transactions: norm.transactions.length,
+            loans: norm.loans.length,
+            assets: norm.assets.length,
+            shares: norm.shares.length,
+            mutualFunds: norm.mutualFunds.length,
+            gold: norm.goldHoldings.length + (norm.gullak.totalGrams > 0 ? 1 : 0)
+          };
+          const totalItems = counts.transactions + counts.loans + counts.assets + counts.shares + counts.mutualFunds + counts.gold;
+          if (totalItems === 0) continue;
+
+          const samples = [];
+          norm.transactions.slice(0, 2).forEach(t => samples.push(`Tx: ${t.note || t.category} (${formatINR(t.amount)})`));
+          norm.loans.slice(0, 2).forEach(l => samples.push(`Loan: ${l.name} (${formatCompactINR(l.remainingPrincipal)})`));
+          norm.assets.slice(0, 2).forEach(a => samples.push(`Asset: ${a.name} (${formatCompactINR(a.current)})`));
+          norm.shares.slice(0, 2).forEach(s => samples.push(`Stock: ${s.symbol} × ${s.qty}`));
+          norm.mutualFunds.slice(0, 2).forEach(m => samples.push(`MF: ${m.schemeName.slice(0, 28)}`));
+          if (norm.gullak.totalGrams > 0) samples.push(`Gullak: ${norm.gullak.totalGrams}g`);
+          norm.goldHoldings.slice(0, 2).forEach(g => samples.push(`Gold: ${g.name} (${g.grams}g)`));
+
+          discoveredOldKeys.push({
+            key,
+            sizeKB: (new Blob([raw]).size / 1024).toFixed(1),
+            counts,
+            totalItems,
+            samples,
+            isDemo: Boolean(parsed.isDemo)
+          });
+        }
+      } catch (_) {}
+    }
+
+    function normalizeLegacyState(rawObj) {
+      const def = getDefaultDemoState();
+      const txList = rawObj.transactions || rawObj.cashflow || rawObj.expenses || rawObj.spends || [];
+      const loanList = rawObj.loans || rawObj.homeLoans || [];
+      const rawAssets = [].concat(
+        Array.isArray(rawObj.assets) ? rawObj.assets : [],
+        Array.isArray(rawObj.savings) ? rawObj.savings : [],
+        Array.isArray(rawObj.banks) ? rawObj.banks : [],
+        Array.isArray(rawObj.bankAccounts) ? rawObj.bankAccounts : []
+      );
+      const shareList = rawObj.shares || rawObj.stocks || rawObj.equities || [];
+      const mfList = rawObj.mutualFunds || rawObj.mfs || rawObj.funds || [];
+      const goldList = rawObj.goldHoldings || rawObj.gold || [];
+
+      const transactions = (Array.isArray(txList) ? txList : []).map((t, idx) => ({
+        id: t.id || `mig_tx_${Date.now()}_${idx}`,
+        type: t.type === 'income' ? 'Other Income' : (t.type === 'expense' || t.type === 'spend') ? 'Spend' : (t.type || 'Spend'),
+        category: t.category || 'Other',
+        amount: Number(t.amount) || 0,
+        date: t.date || getTodayStr(),
+        note: t.note || t.title || t.description || t.category || 'Migrated Entry',
+        bankId: t.bankId || ''
+      }));
+
+      const loans = (Array.isArray(loanList) ? loanList : []).map((l, idx) => ({
+        id: l.id || `mig_loan_${Date.now()}_${idx}`,
+        name: l.name || l.title || 'Home Loan',
+        totalPrincipal: Number(l.totalPrincipal || l.principal || l.amount) || 0,
+        remainingPrincipal: Number(l.remainingPrincipal ?? l.balance ?? l.totalPrincipal) || 0,
+        annualRate: Number(l.annualRate || l.interestRate || l.rate) || 8.5,
+        tenureMonths: Number(l.tenureMonths || l.tenure) || 240,
+        dueDate: l.dueDate || getTodayStr(),
+        emiAmount: Number(l.emiAmount || l.emi) || 0,
+        emisPaid: Number(l.emisPaid) || 0,
+        bankId: l.bankId || '',
+        history: Array.isArray(l.history) ? l.history : []
+      }));
+
+      const assets = rawAssets.map((a, idx) => ({
+        id: a.id || `mig_ast_${Date.now()}_${idx}`,
+        name: a.name || a.title || 'Savings Account',
+        category: a.category || a.type || 'Bank Account',
+        last4: a.last4 || '',
+        isPrimary: Boolean(a.isPrimary),
+        rate: Number(a.rate) || 0,
+        invested: Number(a.invested ?? a.current ?? a.balance) || 0,
+        current: Number(a.current ?? a.balance ?? a.value ?? a.invested) || 0,
+        notes: a.notes || ''
+      }));
+
+      const shares = (Array.isArray(shareList) ? shareList : []).map((s, idx) => ({
+        id: s.id || `mig_stk_${Date.now()}_${idx}`,
+        symbol: (s.symbol || s.ticker || 'STOCK').toUpperCase(),
+        name: s.name || s.company || s.symbol || 'Equity',
+        exchange: s.exchange || 'NSE',
+        qty: Number(s.qty || s.quantity) || 0,
+        avgPrice: Number(s.avgPrice || s.buyPrice || s.avg) || 0,
+        currentPrice: Number(s.currentPrice || s.ltp || s.avgPrice) || 0,
+        prevClose: Number(s.prevClose || s.currentPrice || s.avgPrice) || 0
+      }));
+
+      const mutualFunds = (Array.isArray(mfList) ? mfList : []).map((m, idx) => {
+        const units = Number(m.units) || 0;
+        const invested = Number(m.invested || m.amount) || 0;
+        const nav = Number(m.latestNav || m.nav || (units > 0 ? invested / units : 0)) || 0;
+        return {
+          id: m.id || `mig_mf_${Date.now()}_${idx}`,
+          schemeCode: String(m.schemeCode || m.code || '000000'),
+          schemeName: m.schemeName || m.name || 'Mutual Fund',
+          category: m.category || 'Flexi Cap',
+          units,
+          invested,
+          avgNav: Number(m.avgNav) || (units > 0 ? invested / units : 0),
+          latestNav: nav,
+          prevNav: Number(m.prevNav) || nav,
+          navDate: m.navDate || getTodayStr(),
+          sipActive: Boolean(m.sipActive),
+          sipAmount: Number(m.sipAmount) || 0,
+          sipDay: Number(m.sipDay) || 5
+        };
+      });
+
+      const goldHoldings = (Array.isArray(goldList) ? goldList : []).map((g, idx) => ({
+        id: g.id || `mig_gld_${Date.now()}_${idx}`,
+        name: g.name || 'Gold Holding',
+        goldType: g.goldType || g.type || 'Digital Gold (24K)',
+        purity: g.purity || '24K',
+        ticker: g.ticker || '',
+        grams: Number(g.grams || g.qty || g.weight) || 0,
+        avgBuyPrice: Number(g.avgBuyPrice || g.buyPrice || g.avgPrice) || 0,
+        currentUnitPrice: Number(g.currentUnitPrice || g.avgBuyPrice) || 0,
+        prevUnitPrice: Number(g.prevUnitPrice || g.currentUnitPrice || g.avgBuyPrice) || 0,
+        notes: g.notes || ''
+      }));
+
+      const gullak = rawObj.gullak && typeof rawObj.gullak === 'object'
+        ? { ...def.gullak, ...rawObj.gullak }
+        : { ...def.gullak, totalGrams: 0, totalInvested: 0, history: [] };
+
+      return {
+        ...def,
+        schemaVersion: 6,
+        isDemo: false,
+        transactions,
+        loans,
+        assets,
+        shares,
+        mutualFunds,
+        goldHoldings,
+        gullak,
+        goldRates: rawObj.goldRates ? { ...def.goldRates, ...rawObj.goldRates } : def.goldRates,
+        plannerConfig: rawObj.plannerConfig ? { ...def.plannerConfig, ...rawObj.plannerConfig } : def.plannerConfig,
+        macroConfig: rawObj.macroConfig ? { ...def.macroConfig, ...rawObj.macroConfig } : def.macroConfig,
+        syncConfig: rawObj.syncConfig ? { ...def.syncConfig, ...rawObj.syncConfig } : def.syncConfig
+      };
+    }
+
+    function openRecoveryModal() {
+      scanLegacyStorageKeys();
+      renderRecoveryModalContent();
+      openModal('modal-recovery');
+    }
+
+    function renderRecoveryModalContent() {
+      const listEl = document.getElementById('recovery-keys-list');
+      if (!listEl) return;
+
+      if (discoveredOldKeys.length === 0) {
+        listEl.innerHTML = `
+          <div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-center space-y-2">
+            <i class="fa-solid fa-circle-info text-cyan-400 text-xl"></i>
+            <p class="text-xs font-bold text-white">No Older DhanTrack Keys Found on This Domain</p>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              If you entered your earlier data in a different browser (e.g., Chrome vs. Safari), inside the Gemini preview, or in a downloaded local file, open that original screen and use <strong>Settings → Export JSON</strong> to bring it here.
+            </p>
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = discoveredOldKeys.map((item, idx) => {
+          const isOpen = Boolean(expandedRecoveryPreviews[idx]);
+          return `
+            <div class="p-3.5 rounded-2xl bg-slate-950 border border-amber-500/35 space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-xs font-mono font-extrabold text-amber-300 break-all">${escapeHTML(item.key)}</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${item.sizeKB} KB</span>
+                  </div>
+                  <p class="text-[11px] text-slate-400 mt-1">
+                    ${item.counts.transactions} Tx • ${item.counts.loans} Loans • ${item.counts.assets} Banks/Assets • ${item.counts.shares} Stocks • ${item.counts.mutualFunds} MFs • ${item.counts.gold} Gold
+                  </p>
+                </div>
+                <button type="button" onclick="downloadRawStorageKey('${escapeAttr(item.key)}')" title="Download Raw JSON Backup" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs shrink-0">
+                  <i class="fa-solid fa-download"></i>
+                </button>
+              </div>
+
+              <button type="button" onclick="expandedRecoveryPreviews[${idx}]=!expandedRecoveryPreviews[${idx}]; renderRecoveryModalContent();" class="text-[11px] font-bold text-cyan-400 flex items-center gap-1">
+                <i class="fa-solid fa-chevron-${isOpen ? 'up' : 'down'} text-[10px]"></i>
+                <span>${isOpen ? 'Hide Sample Preview' : 'Preview Sample Items'}</span>
+              </button>
+
+              ${isOpen ? `
+                <div class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1 text-[11px] text-slate-300">
+                  ${item.samples.map(s => `<div class="truncate">• ${escapeHTML(s)}</div>`).join('')}
+                </div>
+              ` : ''}
+
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button type="button" onclick="restoreLegacyKey('${escapeAttr(item.key)}')" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs transition active:scale-95">
+                  Restore &amp; Migrate
+                </button>
+                <button type="button" onclick="mergeLegacyKey('${escapeAttr(item.key)}')" class="py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-extrabold text-xs transition active:scale-95">
+                  Merge with Current
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Render Inspector List
+      const inspEl = document.getElementById('all-keys-inspector');
+      if (inspEl) {
+        const allKeys = [];
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i);
+          const v = window.localStorage.getItem(k) || '';
+          allKeys.push({ k, kb: (new Blob([v]).size / 1024).toFixed(1) });
+        }
+        inspEl.innerHTML = allKeys.length === 0
+          ? `<p class="text-[11px] text-slate-500">No storage keys found on this domain.</p>`
+          : allKeys.map(x => `
+            <div class="px-2.5 py-1.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-[11px]">
+              <span class="font-mono ${x.k === STORAGE_KEY ? 'text-emerald-400 font-bold' : 'text-slate-300'} truncate">${escapeHTML(x.k)} ${x.k === STORAGE_KEY ? '(Active)' : ''}</span>
+              <span class="text-slate-500 shrink-0 ml-2">${x.kb} KB</span>
+            </div>
+          `).join('');
+      }
+    }
+
+    function toggleAllStorageKeys() {
+      document.getElementById('all-keys-inspector').classList.toggle('hidden');
+      const chev = document.getElementById('all-keys-chevron');
+      chev.classList.toggle('fa-chevron-down');
+      chev.classList.toggle('fa-chevron-up');
+    }
+
+    function restoreLegacyKey(keyName) {
+      try {
+        const raw = window.localStorage.getItem(keyName);
+        if (!raw) return showToast('Key not found.', 'error');
+        const migrated = normalizeLegacyState(JSON.parse(raw));
+        appState = migrated;
+        recoveryDismissed = true;
+        saveState();
+        closeModal('modal-recovery');
+        renderCurrentTab();
+        showToast(`Restored & migrated data from ${keyName}!`);
+      } catch (_) {
+        showToast('Failed to migrate key.', 'error');
+      }
+    }
+
+    function mergeLegacyKey(keyName) {
+      try {
+        const raw = window.localStorage.getItem(keyName);
+        if (!raw) return showToast('Key not found.', 'error');
+        const old = normalizeLegacyState(JSON.parse(raw));
+
+        const mergeBy = (currArr, oldArr, keyFn) => {
+          const seen = new Set(currArr.map(keyFn));
+          const merged = [...currArr];
+          oldArr.forEach(item => {
+            const k = keyFn(item);
+            if (!seen.has(k)) {
+              seen.add(k);
+              merged.push(item);
+            }
+          });
+          return merged;
+        };
+
+        appState.transactions = mergeBy(appState.transactions, old.transactions, t => `${t.note}|${t.amount}|${t.date}`);
+        appState.loans = mergeBy(appState.loans, old.loans, l => l.id || l.name);
+        appState.assets = mergeBy(appState.assets, old.assets, a => a.id || `${a.name}|${a.category}`);
+        appState.shares = mergeBy(appState.shares, old.shares, s => s.symbol);
+        appState.mutualFunds = mergeBy(appState.mutualFunds, old.mutualFunds, m => m.schemeCode || m.schemeName);
+        appState.goldHoldings = mergeBy(appState.goldHoldings, old.goldHoldings, g => g.id || `${g.name}|${g.goldType}`);
+        appState.isDemo = false;
+        recoveryDismissed = true;
+        saveState();
+        closeModal('modal-recovery');
+        renderCurrentTab();
+        showToast(`Merged data from ${keyName} into current portfolio!`);
+      } catch (_) {
+        showToast('Failed to merge key.', 'error');
+      }
+    }
+
+    function downloadRawStorageKey(keyName) {
+      const raw = window.localStorage.getItem(keyName);
+      if (!raw) return;
+      const blob = new Blob([raw], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${keyName}_backup_${getTodayStr()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded ${keyName} backup!`);
+    }
 
     // =========================================================
     // PERSISTENCE & BANK HELPERS
@@ -1834,6 +2224,26 @@
       const pctGold = Math.max(0, 100 - pctFixed - pctStocks - pctMF);
 
       return `
+        <!-- 1-Tap Older Data Recovery Banner -->
+        ${discoveredOldKeys.length > 0 && !recoveryDismissed ? `
+          <section class="p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/20 to-orange-500/15 border border-amber-500/50 flex items-center justify-between gap-2 shadow-lg">
+            <div class="min-w-0">
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1">
+                <i class="fa-solid fa-life-ring"></i> Older DhanTrack Data Found
+              </span>
+              <p class="text-xs font-bold text-white mt-0.5">Tap to Recover &amp; Migrate (${discoveredOldKeys.length} backup key${discoveredOldKeys.length > 1 ? 's' : ''})</p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="openRecoveryModal()" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold transition active:scale-95">
+                Open Scanner
+              </button>
+              <button onclick="recoveryDismissed=true; renderCurrentTab();" title="Dismiss" class="p-1.5 text-amber-300/80 hover:text-white">
+                <i class="fa-solid fa-xmark text-xs"></i>
+              </button>
+            </div>
+          </section>
+        ` : ''}
+
         <!-- Quick Actions Bar -->
         <section class="grid grid-cols-3 gap-2">
           <button onclick="openSMSModal()" class="py-2.5 px-2 rounded-2xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 text-[11px] font-extrabold flex flex-col items-center justify-center gap-1 transition active:scale-95">
@@ -3296,9 +3706,9 @@
       const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
       const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = 'DhanTrack.html';
+      const a = document.createElement('a'); a.href = url; a.download = 'index.html';
       document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-      showToast('DhanTrack.html downloaded!');
+      showToast('index.html downloaded!');
     }
 
     function exportDataJSON() {
@@ -3354,6 +3764,7 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       loadState();
+      scanLegacyStorageKeys();
       if (appState.syncConfig?.autoLogGullakOnOpen && getMissedGullakDays() > 0) {
         catchUpMissedGullakDays();
       }
