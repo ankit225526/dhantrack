@@ -119,7 +119,10 @@
         <i class="fa-solid fa-bolt text-emerald-400 shrink-0"></i>
         <span id="url-sms-banner-text" class="truncate font-semibold"></span>
       </div>
-      <button onclick="document.getElementById('url-sms-banner').classList.add('hidden')" class="text-emerald-300 p-1"><i class="fa-solid fa-xmark"></i></button>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-undo-url-sms" onclick="undoLastAutoSMS()" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-extrabold text-[10px]">Undo</button>
+        <button onclick="document.getElementById('url-sms-banner').classList.add('hidden')" class="text-emerald-300 p-1"><i class="fa-solid fa-xmark"></i></button>
+      </div>
     </div>
 
     <!-- Main Scrollable Viewport -->
@@ -193,39 +196,53 @@
           </div>
           <div class="space-y-1">
             <p class="font-bold text-emerald-300"><i class="fa-brands fa-android mr-1"></i> Android (MacroDroid / Tasker):</p>
-            <p class="text-slate-400">Trigger: <strong>SMS Received</strong> (contains "debited", "credited", "UPI", or "Gullak") → Action: <strong>Open Website</strong> with the template above, replacing <code>{sms_body}</code> with MacroDroid's <code>[sms_message]</code> (URL-encoded).</p>
+            <p class="text-slate-400">Trigger: <strong>SMS Received</strong> (contains "debited", "credited", "UPI", or "Gullak") → Action: <strong>Open Website</strong> with <code>?sms=[sms_message]&amp;auto=1</code> (enable URL-encode in MacroDroid).</p>
           </div>
           <div class="space-y-1">
             <p class="font-bold text-cyan-300"><i class="fa-brands fa-apple mr-1"></i> iPhone (Shortcuts Automation):</p>
-            <p class="text-slate-400">Automation: <strong>Message</strong> (contains "Rs." or "INR") → Action: <strong>URL Encode</strong> Message Content → <strong>Open URLs</strong> with the template above.</p>
+            <p class="text-slate-400">Automation: <strong>Message</strong> (contains "Rs.", "INR", or "debited") → Action: <strong>URL Encode</strong> Message Content → <strong>Open URLs</strong> with the template above.</p>
           </div>
-          <p class="text-[10px] text-amber-300">Tip: Enable <strong>"Auto-apply URL SMS"</strong> in Settings for zero-tap logging.</p>
+          <p class="text-[10px] text-amber-300">Note: <strong>"Auto-apply URL SMS"</strong> is ON by default so MacroDroid/Shortcuts log &amp; update balances with zero taps.</p>
         </div>
       </div>
 
       <!-- One-Tap Test Sample SMS Buttons -->
       <div class="space-y-1.5">
-        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">One-Tap Test Sample SMS:</span>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">One-Tap Real-World Test SMS:</span>
         <div class="flex flex-wrap gap-1.5">
-          <button type="button" onclick="loadSampleSMS('spend')" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-[10px] font-bold">
-            HDFC UPI Spend ₹1,250
+          <button type="button" onclick="loadSampleSMS('hdfc_multi')" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-[10px] font-bold">
+            HDFC Multiline UPI
           </button>
-          <button type="button" onclick="loadSampleSMS('salary')" class="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
-            Salary Credit ₹1,85,000
+          <button type="button" onclick="loadSampleSMS('sbi_upi')" class="px-2.5 py-1.5 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/30 text-orange-300 text-[10px] font-bold">
+            SBI "debited by 700.0"
+          </button>
+          <button type="button" onclick="loadSampleSMS('icici_salary')" class="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+            ICICI Salary + Avl Bal
+          </button>
+          <button type="button" onclick="loadSampleSMS('kotak_card')" class="px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 text-[10px] font-bold">
+            Kotak Card Spend
           </button>
           <button type="button" onclick="loadSampleSMS('gullak')" class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-[10px] font-bold">
-            Gullak Gold Debit ₹700
+            Gullak ₹700 Auto-Debit
           </button>
         </div>
       </div>
 
       <!-- SMS Input Textarea -->
       <div class="space-y-2">
-        <textarea id="sms-raw-input" rows="4" placeholder="Paste one or multiple bank/UPI SMS messages here (separate multiple messages with a blank line)..." class="w-full p-3 rounded-2xl bg-slate-950 border border-slate-800 focus:border-cyan-500 focus:outline-none text-xs text-white leading-relaxed"></textarea>
-        <button type="button" onclick="parseSMSInput()" class="w-full py-3 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 transition active:scale-95">
-          <i class="fa-solid fa-wand-magic-sparkles"></i> Parse Message(s)
-        </button>
+        <textarea id="sms-raw-input" rows="4" placeholder="Paste 1 or multiple bank/UPI SMS messages here (multiline HDFC SMS supported; separate multiple SMS with a blank line or ---)..." class="w-full p-3 rounded-2xl bg-slate-950 border border-slate-800 focus:border-cyan-500 focus:outline-none text-xs text-white leading-relaxed"></textarea>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" onclick="pasteFromClipboardIntoModal()" class="py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95">
+            <i class="fa-solid fa-paste"></i> Paste
+          </button>
+          <button type="button" onclick="parseSMSInput()" class="col-span-2 py-3 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 transition active:scale-95">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> Parse Message(s)
+          </button>
+        </div>
       </div>
+
+      <!-- Parse Diagnostics Box (shown if any message fails) -->
+      <div id="sms-diagnostics-box" class="hidden space-y-2"></div>
 
       <!-- Parsed Preview & Edit Cards -->
       <div id="sms-parsed-container" class="hidden space-y-3 pt-2 border-t border-slate-800">
@@ -798,9 +815,16 @@
           <label class="flex items-center justify-between cursor-pointer">
             <div>
               <span class="text-xs font-bold text-slate-200 block">Auto-apply URL SMS (<code>?sms=...</code>)</span>
-              <span class="text-[10px] text-slate-500">Immediately logs MacroDroid/Shortcuts SMS without preview</span>
+              <span class="text-[10px] text-slate-500">Immediately logs MacroDroid/Shortcuts SMS with Undo</span>
             </div>
             <input type="checkbox" id="setting-auto-url-sms" onchange="saveSyncSettings()" class="w-4 h-4 rounded accent-emerald-500" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer pt-2 border-t border-slate-800">
+            <div>
+              <span class="text-xs font-bold text-slate-200 block">Auto-detect Bank SMS in Clipboard on Open</span>
+              <span class="text-[10px] text-slate-500">Checks clipboard for bank/UPI alerts when app opens</span>
+            </div>
+            <input type="checkbox" id="setting-auto-clipboard-sms" onchange="saveSyncSettings()" class="w-4 h-4 rounded accent-cyan-500" />
           </label>
           <label class="flex items-center justify-between cursor-pointer pt-2 border-t border-slate-800">
             <div>
@@ -1084,7 +1108,8 @@
         },
         syncConfig: {
           autoSyncEOD: true,
-          autoApplyUrlSMS: false,
+          autoApplyUrlSMS: true,
+          autoCheckClipboardSMS: false,
           autoLogGullakOnOpen: false,
           provider: 'yahoo_relay',
           apiKey: '',
@@ -1092,7 +1117,8 @@
           lastSyncDateIST: '',
           lastMFSyncDateIST: '',
           lastGlobalSyncTimestamp: ''
-        }
+        },
+        recentSmsHashes: []
       };
     }
 
@@ -1109,6 +1135,8 @@
     let isSyncingAll = false;
     let mfSearchTimer = null;
     let parsedSMSDrafts = [];
+    let failedSMSDiagnostics = [];
+    let lastAutoSMSUndo = null;
     let discoveredOldKeys = [];
     let recoveryDismissed = false;
     let expandedRecoveryPreviews = {};
@@ -1684,7 +1712,7 @@
     // SMART INDIAN BANK / UPI / GULLAK SMS PARSER ENGINE
     // =========================================================
     function openSMSModal(prefillText = '') {
-      const tpl = `${window.location.origin}${window.location.pathname}?sms={sms_body}`;
+      const tpl = `${window.location.origin}${window.location.pathname}?sms={sms_body}&auto=1`;
       document.getElementById('sms-url-template').value = tpl;
       if (prefillText) {
         document.getElementById('sms-raw-input').value = prefillText;
@@ -1715,58 +1743,124 @@
 
     function loadSampleSMS(kind) {
       const samples = {
-        spend: 'HDFC Bank: Rs.1,250.00 debited from A/c XX4821 on 11-Dec-26 to VPA swiggy@axisbank (UPI Ref 634512890123). Avl Bal Rs.3,11,200.00',
-        salary: 'Your A/c ending 4821 is credited with INR 1,85,000.00 on 11-Dec-26 by NEFT Salary Credit from ACME TECH INDIA PVT LTD.',
-        gullak: 'Rs 700.00 debited from HDFC A/c *4821 via UPI AutoPay to GULLAK DIGITAL GOLD on 11-Dec-26. Ref 998123456.'
+        hdfc_multi: 'Sent Rs.1,250.00\nFrom HDFC Bank A/C *4821\nTo SWIGGY INDIA\nOn 11/12/26\nRef 634512890123',
+        sbi_upi: 'Dear UPI user A/C X4821 debited by 700.0 on date 11Dec26 trf to ZOMATO Refno 434512345678. If not u? call 1800111109 -SBI',
+        icici_salary: 'ICICI Bank Acct XX4821 credited with INR 1,85,000.00 on 11-Dec-26; Salary Credit from ACME TECH. Avl Bal: INR 4,97,450.00.',
+        kotak_card: 'Transaction of Rs.3,499.00 on Kotak Credit Card ending 4821 at AMAZON PAY INDIA on 11-Dec-26. Avail Bal Rs.1,42,000.',
+        gullak: 'Sent Rs.700.00\nFrom HDFC Bank A/C *4821\nTo GULLAK DIGITAL GOLD\nOn 11/12/26\nRef 998123456'
       };
       const el = document.getElementById('sms-raw-input');
       el.value = el.value.trim() ? el.value.trim() + '\n\n' + samples[kind] : samples[kind];
       parseSMSInput();
     }
 
-    function parseSingleSMS(raw) {
-      const text = raw.trim();
-      if (!text) return null;
-      const lower = text.toLowerCase();
+    async function pasteFromClipboardIntoModal() {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text || !text.trim()) return showToast('Clipboard is empty.', 'info');
+        document.getElementById('sms-raw-input').value = text.trim();
+        parseSMSInput();
+      } catch (_) {
+        showToast('Clipboard permission denied — paste manually in the box.', 'error');
+      }
+    }
 
-      // 1. Extract Available Balance (Avl Bal) if present
+    async function quickPasteSMSFromClipboard() {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text || !text.trim()) return showToast('Clipboard is empty.', 'info');
+        openSMSModal(text.trim());
+      } catch (_) {
+        openSMSModal();
+        showToast('Tap and paste your SMS into the box.', 'info');
+      }
+    }
+
+    async function autoCheckClipboardSMSOnOpen() {
+      if (!appState.syncConfig?.autoCheckClipboardSMS || !navigator.clipboard?.readText) return;
+      try {
+        const text = (await navigator.clipboard.readText() || '').trim();
+        if (!text || text.length < 15 || text.length > 600) return;
+        const hash = hashSMSText(text);
+        if ((appState.recentSmsHashes || []).includes(hash)) return;
+        const res = parseSingleSMS(text);
+        if (res && res.ok) {
+          openSMSModal(text);
+          showToast('Bank SMS detected in clipboard!', 'info');
+        }
+      } catch (_) {}
+    }
+
+    function hashSMSText(str) {
+      const clean = String(str || '').trim().replace(/\s+/g, ' ').toLowerCase();
+      let h = 0;
+      for (let i = 0; i < clean.length; i++) {
+        h = ((h << 5) - h) + clean.charCodeAt(i);
+        h |= 0;
+      }
+      return 'h_' + Math.abs(h);
+    }
+
+    function parseSingleSMS(raw) {
+      const text = String(raw || '').trim();
+      if (!text) return { ok: false, reason: 'Empty message', raw: text };
+      // Normalize multiline Indian SMS (e.g. HDFC) into a single searchable string while keeping spaces
+      const flat = text.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
+      const lower = flat.toLowerCase();
+
+      // 1. Extract Available Balance (Avl Bal) separately first
       let avlBal = null;
-      const avlMatch = text.match(/(?:avl\.?\s*bal(?:ance)?|avail\.?\s*bal(?:ance)?|avbl\.?\s*bal(?:ance)?|available\s*balance|bal(?:ance)?\s*(?:is)?)\s*[:\-]?\s*(?:rs\.?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+      const avlMatch = flat.match(/(?:avl\.?\s*bal(?:ance)?|avail\.?\s*bal(?:ance)?|avbl\.?\s*bal(?:ance)?|available\s*balance|bal(?:ance)?\s*(?:is)?)\s*[:\-]?\s*(?:rs\.?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
       if (avlMatch) {
         const parsedBal = parseFloat(avlMatch[1].replace(/,/g, ''));
         if (!isNaN(parsedBal)) avlBal = parsedBal;
       }
 
-      // 2. Extract Transaction Amount (strip Avl Bal segment first so we never confuse them)
-      const textWithoutAvl = avlMatch ? text.replace(avlMatch[0], '') : text;
-      const amtMatch = textWithoutAvl.match(/(?:rs\.?|inr|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
-      const amount = amtMatch ? parseFloat(amtMatch[1].replace(/,/g, '')) : 0;
-      if (!amount || isNaN(amount)) return null;
+      // Strip Avl Bal segment so we never confuse it with transaction amount
+      const textWithoutAvl = avlMatch ? flat.replace(avlMatch[0], ' ') : flat;
 
-      // 3. Detect Type (Credit vs Debit)
-      const hasDebit = /\b(debited|dr\.?|spent|paid|sent|deducted|withdrawn|purchase|upi\s+to)\b/i.test(lower);
-      const hasCredit = /\b(credited|cr\.?|received|deposited|salary|refund)\b/i.test(lower);
+      // 2. Flexible Amount Extraction (Rs./INR/₹ OR SBI UPI "debited by 700.0" without currency symbol)
+      let amount = 0;
+      const currAmtMatch = textWithoutAvl.match(/(?:rs\.?|inr|₹)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+      if (currAmtMatch) {
+        amount = parseFloat(currAmtMatch[1].replace(/,/g, ''));
+      } else {
+        const noCurrMatch = textWithoutAvl.match(/(?:debited\s+by|credited\s+by|debited\s+for|credited\s+with|paid|sent|spent|withdrawn|deducted|txn\s+of|amount\s+of)\s*(?:rs\.?|inr|₹)?\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+        if (noCurrMatch) {
+          amount = parseFloat(noCurrMatch[1].replace(/,/g, ''));
+        }
+      }
+      if (!amount || isNaN(amount) || amount <= 0) {
+        return { ok: false, reason: 'No transaction amount found (expected Rs./INR/₹ or "debited by 700.0")', raw: text };
+      }
+
+      // 3. Comprehensive Debit / Credit Detection
+      const hasDebit = /\b(debited|sent|spent|paid|withdrawn|deducted|purchase|dr\.?|transferred\s+to|auto-debited|autopay|emi|txn\s+of|used\s+for|charged)\b/i.test(lower);
+      const hasCredit = /\b(credited|received|deposited|refund|cashback|cr\.?|salary|reversed|added\s+to)\b/i.test(lower);
+      if (!hasDebit && !hasCredit) {
+        return { ok: false, reason: 'Unclear Debit/Credit direction in message', raw: text, amount };
+      }
       const isCredit = hasCredit && !hasDebit;
       const isSalary = isCredit && /salary|payroll|neft.*salary/i.test(lower);
       let type = isSalary ? 'Salary' : isCredit ? 'Other Income' : 'Spend';
 
-      // 4. Extract Account Digits (3 to 6 digits) & Bank Name
+      // 4. Extract Account/Card Trailing Digits (3–6 digits) & Bank Name
       let detectedLast4 = '';
-      const digitsMatch = text.match(/(?:a\/c\s*(?:no\.?)?\s*|account\s*|ending\s*(?:with\s*)?|xx+|x+|\*+)\s*([0-9]{3,6})\b/i);
+      const digitsMatch = flat.match(/(?:a\/c\s*(?:no\.?)?\s*|acct\s*|account\s*|card\s*|ending\s*(?:with\s*)?|xx+|x+|\*+)\s*(?:x+|\*+)?([0-9]{3,6})\b/i);
       if (digitsMatch) {
         detectedLast4 = digitsMatch[1].slice(-4);
       }
 
-      const knownBanks = ['HDFC', 'ICICI', 'SBI', 'Kotak', 'Axis', 'Canara', 'Yes Bank', 'IDFC', 'IndusInd', 'HSBC', 'Citi', 'BoB', 'Bank of Baroda', 'PNB'];
+      const knownBanks = ['HDFC', 'ICICI', 'SBI', 'Kotak', 'Axis', 'Citi', 'HSBC', 'IDFC', 'IndusInd', 'Yes Bank', 'BOB', 'Bank of Baroda', 'PNB', 'Canara', 'Federal', 'RBL', 'AU Bank'];
       let detectedBankName = '';
       for (const bk of knownBanks) {
         if (lower.includes(bk.toLowerCase())) {
-          detectedBankName = bk + ' Bank';
+          detectedBankName = bk.endsWith('Bank') ? bk : bk + ' Bank';
           break;
         }
       }
 
-      // 5. Match Target Bank Account (Priority: Digits -> Bank Name -> Primary/First -> Auto-Create)
+      // 5. Match Target Bank Account (Priority: Last-4 -> Bank Name -> Primary/First -> Auto-Create)
       const banks = getBankAccounts();
       const primary = getPrimaryBankAccount();
       let matchedBankId = '';
@@ -1794,7 +1888,7 @@
 
       // 6. Extract Merchant / Counterparty
       let merchant = '';
-      const vpaMatch = textWithoutAvl.match(/(?:to\s+vpa|vpa|to|at|from|by)\s+([a-zA-Z0-9._@&\-\s]{3,36}?)(?=\s+(?:on|via|ref|upi|avl|bal|\(|$|\.))/i);
+      const vpaMatch = textWithoutAvl.match(/(?:to\s+vpa|trf\s+to|vpa|to|at|from|by)\s+([a-zA-Z0-9._@&\-\s]{3,36}?)(?=\s+(?:on|via|ref|refno|upi|avl|avail|bal|if\s+not|\(|$|\.))/i);
       if (vpaMatch) merchant = vpaMatch[1].trim();
       if (!merchant) merchant = isCredit ? 'Bank Credit Alert' : 'UPI / Bank Debit';
 
@@ -1818,23 +1912,116 @@
       else if (/zerodha|groww|kite|sip|mutual|coin/i.test(lower)) category = 'Investment';
 
       return {
-        id: 'sms_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        type,
-        amount,
-        note: isGullak ? 'Gullak Daily Digital Gold' : merchant,
-        category,
-        date: getTodayStr(),
-        bankId: matchedBankId,
-        detectedBankName: detectedBankName || 'Primary Bank',
-        detectedLast4,
-        avlBal,
-        balanceMode: 'delta',
-        updateBank: true,
-        creditGullak: isGullak
+        ok: true,
+        draft: {
+          id: 'sms_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          type,
+          amount,
+          note: isGullak ? 'Gullak Daily Digital Gold' : merchant,
+          category,
+          date: getTodayStr(),
+          bankId: matchedBankId,
+          detectedBankName: detectedBankName || 'Primary Bank',
+          detectedLast4,
+          avlBal,
+          balanceMode: 'delta',
+          updateBank: true,
+          creditGullak: isGullak,
+          rawHash: hashSMSText(text)
+        }
       };
     }
 
     function parseSMSInput() {
+      const raw = (document.getElementById('sms-raw-input').value || '').trim();
+      if (!raw) return showToast('Paste at least one bank/UPI SMS first.', 'info');
+
+      // Split ONLY on blank lines or --- dividers so multiline HDFC SMS stay intact
+      const blocks = raw.split(/\n\s*\n|\n\s*---+\s*\n/).map(b => b.trim()).filter(Boolean);
+      parsedSMSDrafts = [];
+      failedSMSDiagnostics = [];
+
+      blocks.forEach((blk, idx) => {
+        const res = parseSingleSMS(blk);
+        if (res.ok) parsedSMSDrafts.push(res.draft);
+        else failedSMSDiagnostics.push({ idx, reason: res.reason, raw: res.raw, amount: res.amount || 0 });
+      });
+
+      renderSMSDiagnostics();
+      renderParsedSMSList();
+
+      if (parsedSMSDrafts.length > 0 && failedSMSDiagnostics.length === 0) {
+        showToast(`Parsed ${parsedSMSDrafts.length} SMS message(s)!`);
+      } else if (parsedSMSDrafts.length === 0) {
+        showToast('Could not auto-parse — check diagnostics below.', 'error');
+      }
+    }
+
+    function renderSMSDiagnostics() {
+      const box = document.getElementById('sms-diagnostics-box');
+      if (!box) return;
+      if (failedSMSDiagnostics.length === 0) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      box.classList.remove('hidden');
+      box.innerHTML = failedSMSDiagnostics.map((f, i) => `
+        <div class="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/35 text-xs space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="font-extrabold text-rose-300 block"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Parse Failed: ${escapeHTML(f.reason)}</span>
+              <p class="text-[10px] text-slate-400 mt-0.5 line-clamp-2">"${escapeHTML(f.raw)}"</p>
+            </div>
+            <button type="button" onclick="quickManualFixSMS(${i})" class="px-2.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-[10px] shrink-0">
+              Quick Fix
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function quickManualFixSMS(failIdx) {
+      const f = failedSMSDiagnostics[failIdx];
+      if (!f) return;
+      const primary = getPrimaryBankAccount();
+      parsedSMSDrafts.push({
+        id: 'sms_fix_' + Date.now(),
+        type: 'Spend',
+        amount: f.amount || 100,
+        note: f.raw.slice(0, 36),
+        category: 'Other',
+        date: getTodayStr(),
+        bankId: primary ? primary.id : '__AUTO_CREATE__',
+        detectedBankName: 'Primary Bank',
+        detectedLast4: '',
+        avlBal: null,
+        balanceMode: 'delta',
+        updateBank: true,
+        creditGullak: /gullak/i.test(f.raw),
+        rawHash: hashSMSText(f.raw)
+      });
+      failedSMSDiagnostics.splice(failIdx, 1);
+      renderSMSDiagnostics();
+      renderParsedSMSList();
+    }
+
+    function renderParsedSMSList() {
+      const container = document.getElementById('sms-parsed-container');
+      const list = document.getElementById('sms-parsed-list');
+      const countEl = document.getElementById('sms-parsed-count');
+      if (!container || !list) return;
+
+      if (parsedSMSDrafts.length === 0) {
+        container.classList.add('hidden');
+        list.innerHTML = '';
+        return;
+      }
+
+      container.classList.remove('hidden');
+      if (countEl) countEl.textContent = `Parsed Transactions (${parsedSMSDrafts.length})`;
+      const banks = getBankAccounts();
+
       list.innerHTML = parsedSMSDrafts.map((d, idx) => {
         const isCredit = d.type === 'Salary' || d.type === 'Other Income';
         const delta = isCredit ? (Number(d.amount) || 0) : -(Number(d.amount) || 0);
@@ -1949,8 +2136,224 @@
 
     function clearParsedSMS() {
       parsedSMSDrafts = [];
+      failedSMSDiagnostics = [];
       document.getElementById('sms-raw-input').value = '';
+      renderSMSDiagnostics();
       renderParsedSMSList();
+    }
+
+    function applyParsedDraft(d, sourceLabel = 'SMS') {
+      let targetBankId = d.bankId;
+      let bankChange = null;
+      let createdTxId = null;
+      let createdGullakRowId = null;
+
+      // Auto-create Bank Account if selected
+      if (d.updateBank && targetBankId === '__AUTO_CREATE__') {
+        const newBank = {
+          id: 'ast_bank_' + Date.now() + '_' + Math.random().toString(36).slice(2, 4),
+          name: d.detectedBankName || 'Primary Bank',
+          category: 'Bank Account',
+          last4: d.detectedLast4 || '',
+          isPrimary: getBankAccounts().length === 0,
+          rate: 3.5,
+          invested: 0,
+          current: 0,
+          balance: 0,
+          notes: 'Auto-created via Bank SMS Parser'
+        };
+        appState.assets.unshift(newBank);
+        targetBankId = newBank.id;
+      }
+
+      const isCredit = d.type === 'Salary' || d.type === 'Other Income';
+
+      if (d.rawHash) {
+        appState.recentSmsHashes = appState.recentSmsHashes || [];
+        if (!appState.recentSmsHashes.includes(d.rawHash)) {
+          appState.recentSmsHashes.unshift(d.rawHash);
+          if (appState.recentSmsHashes.length > 50) appState.recentSmsHashes.pop();
+        }
+      }
+
+      if (d.creditGullak) {
+        if (d.updateBank && targetBankId && d.avlBal !== null && d.balanceMode === 'sync_avl') {
+          createdGullakRowId = addGullakPurchase(d.amount, d.date, targetBankId, false, sourceLabel);
+          bankChange = setBankBalance(targetBankId, d.avlBal);
+          createdTxId = 'tx_gul_' + Date.now() + '_' + Math.random().toString(36).slice(2, 4);
+          appState.transactions.unshift({
+            id: createdTxId,
+            type: 'Spend', category: 'Gullak Gold', amount: d.amount, date: d.date,
+            note: `Gullak 24K Gold (${sourceLabel})`, bankId: targetBankId
+          });
+        } else {
+          const bankBefore = targetBankId ? (Number(appState.assets.find(a => a.id === targetBankId)?.current) || 0) : 0;
+          createdGullakRowId = addGullakPurchase(d.amount, d.date, targetBankId, Boolean(d.updateBank && targetBankId), sourceLabel);
+          if (d.updateBank && targetBankId) {
+            const b = appState.assets.find(a => a.id === targetBankId);
+            if (b) bankChange = { bank: b, before: bankBefore, after: b.current };
+          }
+        }
+        return { bankChange, createdTxId, createdGullakRowId };
+      }
+
+      createdTxId = 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+      appState.transactions.unshift({
+        id: createdTxId,
+        type: d.type,
+        category: d.category,
+        amount: d.amount,
+        date: d.date,
+        note: d.note,
+        bankId: d.updateBank ? targetBankId : ''
+      });
+
+      if (d.updateBank && targetBankId) {
+        if (d.avlBal !== null && d.balanceMode === 'sync_avl') {
+          bankChange = setBankBalance(targetBankId, d.avlBal);
+        } else {
+          bankChange = adjustBankBalance(targetBankId, isCredit ? d.amount : -d.amount);
+        }
+      }
+      return { bankChange, createdTxId, createdGullakRowId };
+    }
+
+    function applyAllParsedSMS() {
+      if (parsedSMSDrafts.length === 0) return;
+      const count = parsedSMSDrafts.length;
+      let lastBankChange = null;
+      parsedSMSDrafts.forEach(d => {
+        const res = applyParsedDraft(d, 'Bank SMS');
+        if (res && res.bankChange) lastBankChange = res.bankChange;
+      });
+      appState.isDemo = false;
+      parsedSMSDrafts = [];
+      failedSMSDiagnostics = [];
+      document.getElementById('sms-raw-input').value = '';
+      renderSMSDiagnostics();
+      renderParsedSMSList();
+      saveState();
+      closeModal('modal-sms');
+      renderCurrentTab();
+      if (lastBankChange) {
+        showToast(`${lastBankChange.bank.name} updated: ${formatINR(lastBankChange.before)} → ${formatINR(lastBankChange.after)}`);
+      } else {
+        showToast(`Applied ${count} SMS transaction${count > 1 ? 's' : ''}!`);
+      }
+    }
+
+    function handleURLSMSTrigger() {
+      const params = new URLSearchParams(window.location.search);
+      let smsParam = params.get('sms') || params.get('text') || params.get('msg') || '';
+      let forceAuto = params.get('auto') === '1';
+
+      if (!smsParam && window.location.hash && window.location.hash.includes('sms=')) {
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        smsParam = hashParams.get('sms') || '';
+        if (hashParams.get('auto') === '1') forceAuto = true;
+      }
+      if (!smsParam) return;
+
+      // Properly decode + spaces and %0A newlines
+      const decoded = smsParam.replace(/\+/g, ' ').trim();
+
+      // Clean URL immediately so reload never duplicates
+      try {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } catch (_) {}
+
+      const hash = hashSMSText(decoded);
+      if ((appState.recentSmsHashes || []).includes(hash)) {
+        showToast('Duplicate SMS ignored (already logged).', 'info');
+        return;
+      }
+
+      const res = parseSingleSMS(decoded);
+      const shouldAuto = forceAuto || appState.syncConfig?.autoApplyUrlSMS !== false;
+
+      if (res && res.ok && shouldAuto) {
+        const applied = applyParsedDraft(res.draft, 'Auto-SMS');
+        lastAutoSMSUndo = {
+          draft: res.draft,
+          bankChange: applied.bankChange,
+          createdTxId: applied.createdTxId,
+          createdGullakRowId: applied.createdGullakRowId
+        };
+        appState.isDemo = false;
+        saveState();
+        renderCurrentTab();
+        const banner = document.getElementById('url-sms-banner');
+        const balTxt = applied.bankChange ? ` • Bal: ${formatINR(applied.bankChange.after)}` : '';
+        document.getElementById('url-sms-banner-text').textContent =
+          `Auto-logged ${res.draft.creditGullak ? 'Gullak Gold' : res.draft.type}: ${formatINR(res.draft.amount)}${balTxt}`;
+        banner.classList.remove('hidden');
+      } else {
+        openSMSModal(decoded);
+      }
+    }
+
+    function undoLastAutoSMS() {
+      if (!lastAutoSMSUndo) return;
+      const u = lastAutoSMSUndo;
+      if (u.createdGullakRowId) {
+        deleteGullakHistoryRow(u.createdGullakRowId);
+      }
+      if (u.createdTxId) {
+        appState.transactions = appState.transactions.filter(t => t.id !== u.createdTxId);
+      }
+      if (u.bankChange && u.bankChange.bank) {
+        setBankBalance(u.bankChange.bank.id, u.bankChange.before);
+      }
+      if (u.draft?.rawHash) {
+        appState.recentSmsHashes = (appState.recentSmsHashes || []).filter(h => h !== u.draft.rawHash);
+      }
+      lastAutoSMSUndo = null;
+      document.getElementById('url-sms-banner').classList.add('hidden');
+      saveState();
+      renderCurrentTab();
+      showToast('Auto-SMS undone & bank balance restored!', 'info');
+    }
+
+    // =========================================================
+    // GULLAK DAILY GOLD ACCUMULATOR ENGINE (SINGLE HOLDING)
+    // =========================================================
+    function addGullakPurchase(amount, dateStr, bankId, deductBank, source = 'Daily SIP', customRate = null) {
+      const amt = Number(amount) || 0;
+      if (amt <= 0) return null;
+      const g = appState.gullak;
+      const rate24K = Number(customRate) || Number(appState.goldRates?.rate24K) || 12663;
+      const netAmount = g.applyGST ? Number((amt / 1.03).toFixed(2)) : amt;
+      const gramsAdded = Number((netAmount / rate24K).toFixed(4));
+      const rowId = 'gh_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+
+      g.totalGrams = Number(((Number(g.totalGrams) || 0) + gramsAdded).toFixed(4));
+      g.totalInvested = Number(((Number(g.totalInvested) || 0) + amt).toFixed(2));
+      g.lastPurchaseDate = dateStr || getTodayStr();
+      g.history = g.history || [];
+      g.history.unshift({
+        id: rowId,
+        date: dateStr || getTodayStr(),
+        amount: amt,
+        netAmount,
+        rate24K,
+        grams: gramsAdded,
+        bankId: deductBank ? bankId : '',
+        source
+      });
+
+      if (deductBank && bankId) {
+        adjustBankBalance(bankId, -amt);
+        appState.transactions.unshift({
+          id: 'tx_gul_' + Date.now() + '_' + Math.random().toString(36).slice(2, 4),
+          type: 'Spend',
+          category: 'Gullak Gold',
+          amount: amt,
+          date: dateStr || getTodayStr(),
+          note: `Gullak 24K Gold (+${gramsAdded.toFixed(4)}g)`,
+          bankId
+        });
+      }
+      return rowId;
     }
 
     function applyParsedDraft(d, sourceLabel = 'SMS') {
@@ -2400,13 +2803,13 @@
             <i class="fa-solid fa-comment-sms text-sm"></i>
             <span>Parse SMS</span>
           </button>
+          <button onclick="quickPasteSMSFromClipboard()" class="py-2.5 px-2 rounded-2xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 text-indigo-300 text-[11px] font-extrabold flex flex-col items-center justify-center gap-1 transition active:scale-95">
+            <i class="fa-solid fa-paste text-sm"></i>
+            <span>Paste SMS</span>
+          </button>
           <button onclick="buyTodayGullak()" class="py-2.5 px-2 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-[11px] font-extrabold flex flex-col items-center justify-center gap-1 transition active:scale-95">
             <i class="fa-solid fa-coins text-sm"></i>
             <span>+ Gullak ₹${dailyAmt}</span>
-          </button>
-          <button onclick="openTxModal('Spend')" class="py-2.5 px-2 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-[11px] font-extrabold flex flex-col items-center justify-center gap-1 transition active:scale-95">
-            <i class="fa-solid fa-plus-circle text-sm"></i>
-            <span>Add Tx</span>
           </button>
         </section>
 
@@ -3827,7 +4230,8 @@
     // =========================================================
     function openSettingsModal() {
       hideClearConfirmation();
-      document.getElementById('setting-auto-url-sms').checked = Boolean(appState.syncConfig?.autoApplyUrlSMS);
+      document.getElementById('setting-auto-url-sms').checked = appState.syncConfig?.autoApplyUrlSMS !== false;
+      document.getElementById('setting-auto-clipboard-sms').checked = Boolean(appState.syncConfig?.autoCheckClipboardSMS);
       document.getElementById('setting-auto-gullak').checked = Boolean(appState.syncConfig?.autoLogGullakOnOpen);
       document.getElementById('setting-eod-auto').checked = appState.syncConfig?.autoSyncEOD !== false;
       document.getElementById('setting-eod-provider').value = appState.syncConfig?.provider || 'yahoo_relay';
@@ -3839,6 +4243,7 @@
 
     function saveSyncSettings() {
       appState.syncConfig.autoApplyUrlSMS = document.getElementById('setting-auto-url-sms').checked;
+      appState.syncConfig.autoCheckClipboardSMS = document.getElementById('setting-auto-clipboard-sms').checked;
       appState.syncConfig.autoLogGullakOnOpen = document.getElementById('setting-auto-gullak').checked;
       appState.syncConfig.autoSyncEOD = document.getElementById('setting-eod-auto').checked;
       appState.syncConfig.provider = document.getElementById('setting-eod-provider').value;
@@ -3920,6 +4325,7 @@
       }
       switchTab('overview');
       handleURLSMSTrigger();
+      autoCheckClipboardSMSOnOpen();
       checkAutoSync();
     });
   </script>
